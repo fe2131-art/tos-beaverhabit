@@ -1,0 +1,222 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official Beaver Habit
+    # Tracker image
+    # (daya0576/beaverhabits on
+    # Docker Hub, the upstream
+    # author's own image),
+    # version-pinned to the
+    # 0.10.1 tag for amd64 and
+    # arm64 (verified from the
+    # Docker Hub API), not
+    # latest. The image is
+    # bundled unmodified.
+    # Beaver Habit Tracker is
+    # BSD-3-Clause licensed
+    # (upstream LICENSE bundled
+    # verbatim as
+    # upstream-LICENSE.txt), and
+    # the Beaver Habit Tracker
+    # name is a trademark of its
+    # owner (see the .lang,
+    # disclosed in all 26
+    # languages). It is a habit
+    # tracker without goals in
+    # one container: tick habits
+    # off each day, watch
+    # streaks and a heatmap
+    # build, and add notes. No
+    # external database is
+    # needed; habits and
+    # accounts live in a single
+    # SQLite database
+    # (HABITS_STORAGE=DATABASE).
+    image: daya0576/beaverhabits:0.10.1
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # The app data folder's
+    # data/ subfolder is mounted
+    # at /app/.user, where the
+    # app keeps habits.db (the
+    # SQLite database with
+    # accounts, habits and
+    # records) and its session
+    # storage. The config/
+    # subfolder is mounted at
+    # /config and holds only the
+    # generated secret files
+    # (see below); the app
+    # itself never serves them.
+    # Privacy: anyone who can
+    # read the app data folder
+    # can read your habits and
+    # the secrets; protect and
+    # back it up. Deleting the
+    # app data folder deletes
+    # them (disclosed in all 26
+    # languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/app/.user
+      - /Volume1/DockerAppData/__APP_ID__/config:/config
+    # Web interface (8080 inside
+    # the container, the app's
+    # own listening port) at
+    # http://<NAS>:18568/. There
+    # is no default account:
+    # open it promptly after
+    # installing and register
+    # your own account with an
+    # email address and a
+    # password you choose.
+    # MAX_USER_COUNT=1 closes
+    # web sign-up after that
+    # first account, and the
+    # authentication-skipping
+    # TRUSTED_LOCAL_EMAIL and
+    # TRUSTED_EMAIL_HEADER
+    # options are deliberately
+    # not set, so login is
+    # always required. The HTTP
+    # is unencrypted, so use it
+    # only on a trusted LAN and
+    # never expose it to the
+    # internet (see the .lang,
+    # disclosed in all 26
+    # languages). Only this one
+    # host port is published.
+    ports:
+      - "18568:8080"
+    # No credential or secret is
+    # packaged: the upstream
+    # fixed default secrets
+    # (JWT_SECRET and
+    # NICEGUI_STORAGE_SECRET)
+    # never take effect because
+    # the wrapper below
+    # generates random ones on
+    # first start and exports
+    # them from the config/
+    # files, never written in
+    # this file. ENABLE_PLAN
+    # (the SaaS Paddle billing
+    # integration) and Google
+    # One Tap sign-in are
+    # explicitly off; Sentry,
+    # Highlight, Umami
+    # analytics and SMTP email
+    # are not configured.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - HABITS_STORAGE=DATABASE
+      - MAX_USER_COUNT=1
+      - ENABLE_PLAN=false
+      - GOOGLE_ONE_TAP_ENABLED=false
+      - HOME=/tmp
+    user: "0:0"
+    # user: "0:0" is DELIBERATE
+    # for the start wrapper only:
+    # the wrapper must generate
+    # the random secrets and
+    # chown the app data folder
+    # to the nobody user, then
+    # drops privileges with
+    # setpriv to that
+    # unprivileged user
+    # (65534:65534, the image's
+    # own USER nobody) for the
+    # app itself. This root
+    # exemption is disclosed in
+    # the .lang in all 26
+    # languages.
+    # Third-party API
+    # disclosure: as packaged,
+    # Beaver Habit Tracker
+    # contacts no external
+    # service and sends no data
+    # anywhere; the optional
+    # Sentry error reporting,
+    # Highlight session
+    # recording, Umami
+    # analytics, Paddle billing,
+    # Google One Tap sign-in and
+    # SMTP password-reset email
+    # integrations are all
+    # unconfigured or explicitly
+    # disabled, and the SaaS
+    # cloud service is not used.
+    # The companion iOS app
+    # connects only if you point
+    # it at this NAS yourself.
+    # This is disclosed in the
+    # .lang in all 26 languages.
+    # Wrapper: on first start
+    # only (no non-empty secret
+    # file yet), generate random
+    # 64-hex-character secrets
+    # from /dev/urandom into
+    # /config/jwt-secret.txt,
+    # /config/nicegui-secret.txt
+    # and /config/reset-secret.txt
+    # with mode 600, then export
+    # them as JWT_SECRET,
+    # NICEGUI_STORAGE_SECRET and
+    # RESET_PASSWORD_TOKEN_SECRET
+    # for the app. Existing
+    # secret files are never
+    # overwritten, so sessions
+    # and accounts survive
+    # recreation; deleting a
+    # secret file generates a
+    # fresh random one on the
+    # next start (existing login
+    # tokens then stop working).
+    # Verified live: the app
+    # starts, /health answers
+    # 200, registering and
+    # logging in work, and
+    # unauthenticated API access
+    # is rejected.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mkdir -p /app/.user /config
+        for f in jwt-secret nicegui-secret reset-secret; do
+          if [ ! -s /config/$$f.txt ]; then
+            umask 077
+            head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /config/$$f.txt
+            printf '\n' >> /config/$$f.txt
+            chmod 600 /config/$$f.txt
+          fi
+        done
+        JWT_SECRET=$$(cat /config/jwt-secret.txt)
+        NICEGUI_STORAGE_SECRET=$$(cat /config/nicegui-secret.txt)
+        RESET_PASSWORD_TOKEN_SECRET=$$(cat /config/reset-secret.txt)
+        export JWT_SECRET NICEGUI_STORAGE_SECRET RESET_PASSWORD_TOKEN_SECRET
+        chown -R 65534:65534 /config
+        if [ "$$(stat -c %u /app/.user)" != "65534" ]; then
+          chown -R 65534:65534 /app/.user
+        fi
+        cd /app
+        exec setpriv --reuid=65534 --regid=65534 --clear-groups sh start.sh prd
+    # Healthcheck: the upstream
+    # healthcheck.py shipped in
+    # the image requests
+    # http://localhost:8080/health
+    # and exits 0 only on a 200
+    # answer (verified live
+    # against the running app).
+    healthcheck:
+      test: ["CMD", "python", "healthcheck.py"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+x-app-meta:
+  web:
+    port: 18568
+    protocol: http
