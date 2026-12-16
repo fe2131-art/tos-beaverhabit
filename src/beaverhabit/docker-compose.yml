@@ -114,22 +114,14 @@ services:
       - ENABLE_PLAN=false
       - GOOGLE_ONE_TAP_ENABLED=false
       - HOME=/tmp
-    user: "0:0"
-    # user: "0:0" is DELIBERATE
-    # for the start wrapper only:
-    # the wrapper must generate
-    # the random secrets and
-    # chown the app data folder
-    # to the nobody user, then
-    # drops privileges with
-    # setpriv to that
-    # unprivileged user
-    # (65534:65534, the image's
-    # own USER nobody) for the
-    # app itself. This root
-    # exemption is disclosed in
-    # the .lang in all 26
-    # languages.
+    user: "65534:65534"
+    # user: "65534:65534" (nobody,
+    # the image's own USER nobody):
+    # the wrapper now runs as nobody
+    # directly, generates the random
+    # secrets in the app data folder
+    # as nobody, and the app itself
+    # runs as nobody.
     # Third-party API
     # disclosure: as packaged,
     # Beaver Habit Tracker
@@ -140,8 +132,9 @@ services:
     # Highlight session
     # recording, Umami
     # analytics, Paddle billing,
-    # Google One Tap sign-in and
-    # SMTP password-reset email
+    # Google One Tap sign-in,
+    # SMTP password-reset email and
+    # Telegram daily backup
     # integrations are all
     # unconfigured or explicitly
     # disabled, and the SaaS
@@ -196,12 +189,8 @@ services:
         NICEGUI_STORAGE_SECRET=$$(cat /config/nicegui-secret.txt)
         RESET_PASSWORD_TOKEN_SECRET=$$(cat /config/reset-secret.txt)
         export JWT_SECRET NICEGUI_STORAGE_SECRET RESET_PASSWORD_TOKEN_SECRET
-        chown -R 65534:65534 /config
-        if [ "$$(stat -c %u /app/.user)" != "65534" ]; then
-          chown -R 65534:65534 /app/.user
-        fi
         cd /app
-        exec setpriv --reuid=65534 --regid=65534 --clear-groups sh start.sh prd
+        exec sh start.sh prd
     # Healthcheck: the upstream
     # healthcheck.py shipped in
     # the image requests
